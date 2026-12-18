@@ -482,6 +482,23 @@ window.setManualTimer = setManualTimer;
 window.updateTimerButton = updateTimerButton;
 window.swapSides = swapSides;
 window.startSecondHalf = startSecondHalf;
+
+// --- Keyboard controls (always active, ignored while typing in inputs) ---
+function initKeyboardControls() {
+  document.addEventListener('keydown', (e) => {
+    const target = e.target;
+    const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable);
+    if (isInput) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); toggleTimer(); }
+    else if (k === 'r') { e.preventDefault(); resetTimer(); }
+    else if (k === 'h') { e.preventDefault(); addGoal('home'); }
+    else if (k === 'g') { e.preventDefault(); removeGoal('home'); }
+    else if (k === 'j') { e.preventDefault(); addGoal('away'); }
+    else if (k === 'k') { e.preventDefault(); removeGoal('away'); }
+  });
+}
+initKeyboardControls();
 window.importFromFile = importFromFile;
 window.exportToFile = exportToFile;
 window.saveToServer = saveToServer;
