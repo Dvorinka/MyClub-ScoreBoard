@@ -1,9 +1,19 @@
-body {
+  body {
     font-family: Arial, sans-serif;
     background: transparent;
     margin: 0;
     padding: 0;
   }
+
+  body.overlay {
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    touch-action: none;
+  }
+
 
   .pill-wrapper {
     width: max-content;
