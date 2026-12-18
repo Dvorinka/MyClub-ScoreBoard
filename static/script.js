@@ -527,6 +527,10 @@ function initKeyboardControls() {
     else if (k === 'g') { e.preventDefault(); removeGoal('home'); }
     else if (k === 'j') { e.preventDefault(); addGoal('away'); }
     else if (k === 'k') { e.preventDefault(); removeGoal('away'); }
+    else if (k === 'u') { e.preventDefault(); addFoul('home'); }
+    else if (k === 'i') { e.preventDefault(); removeFoul('home'); }
+    else if (k === 'o') { e.preventDefault(); addFoul('away'); }
+    else if (k === 'p') { e.preventDefault(); removeFoul('away'); }
   });
 }
 initKeyboardControls();
