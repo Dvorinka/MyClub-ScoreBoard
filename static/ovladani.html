@@ -37,6 +37,7 @@
       <div class="score-box">
         <div class="live-score" id="quick-score">0 - 0</div>
         <div class="live-time" id="quick-timer">00:00</div>
+        <span id="quick-timer-status" class="timer-status"><span class="dot"></span> <span id="quick-timer-status-text">Pauza</span></span>
       </div>
       <div class="team-box">
         <div class="logo-wrap">
@@ -133,6 +134,10 @@
         // Keep play/pause toggle in sync with live running state (incl. sync)
         state.running = !!data.running;
         updateTimerButton();
+        const st = document.getElementById('quick-timer-status');
+        const stt = document.getElementById('quick-timer-status-text');
+        if (st) st.classList.toggle('running', !!data.running);
+        if (stt) stt.innerText = data.running ? 'Běží' : 'Pauza';
       } catch {}
     };
 

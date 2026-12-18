@@ -252,15 +252,27 @@ function updateTimerButton() {
 async function setManualTimer() {
   const inp = document.getElementById('manual-time');
   if (!inp || !inp.value.trim()) return;
+  const v = inp.value.trim();
+  const m = v.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) {
+    alert('Zadejte čas ve formátu MM:SS (např. 12:30).');
+    return;
+  }
+  const ss = Number(m[2]);
+  if (ss >= 60) {
+    alert('Sekundy musí být 00–59.');
+    return;
+  }
   try {
     const res = await fetch('/api/timer/set', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ timer: inp.value.trim() })
+      body: JSON.stringify({ timer: v })
     });
     if (!res.ok) throw new Error(await res.text());
     await loadState();
     updateTimerButton();
+    inp.value = '';
   } catch (e) {
     alert('Nastavení času se nezdařilo: ' + e);
   }

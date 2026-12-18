@@ -318,6 +318,61 @@ body {
   }
   body.admin .timer-controls button { flex: 1 1 auto; }
 
+  /* Manual time entry row inside timer controls */
+  .timer-manual {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #333;
+    margin-left: 10px;
+    white-space: nowrap;
+  }
+  .timer-manual label { margin: 0; font-size: 12px; color: #555; }
+  .timer-manual input {
+    width: 70px;
+    padding: 6px 8px;
+    font-size: 13px;
+    border: 1px solid #cfcfcf;
+    border-radius: 8px;
+    background: #fff;
+    color: #111;
+  }
+  .timer-manual button {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  body.admin .timer-controls .timer-manual button { background: #111; color: #fff; border-color: #111; }
+  body.admin .timer-controls .timer-manual button:hover { background: #222; }
+
+  /* Running indicator pill next to live time (ovladani) */
+  .timer-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 2px 8px;
+    margin-left: 8px;
+    border: 1px solid #e5e7eb;
+    background: #f3f4f6;
+    color: #374151;
+  }
+  .timer-status.running {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+  }
+  .timer-status .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #9ca3af;
+  }
+  .timer-status.running .dot { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,0.2); }
+
   body.admin button {
     appearance: none;
     border: 1px solid #111;
