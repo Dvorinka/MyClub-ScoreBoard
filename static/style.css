@@ -118,8 +118,6 @@
     border-radius: 999px;
     font-size: 15px;
     color: #0f172a;
-    height: auto;
-    min-height: 36px;
   }
 
   .scoreboard.pill .seg.team {
@@ -831,18 +829,4 @@
       grid-template-columns: 1fr;
     }
     body.admin .quick-controls .score-box { order: -1; }
-  }
-
-  /* Logo above time on overlay (centered, black, white bedding top/bottom) */
-  .time-logo {
-    text-align: center;
-    padding: 20px 0;
-  }
-  .overlay-logo {
-    display: block;
-    margin: 0 auto;
-    width: 62%;
-    max-width: 210px;
-    height: auto;
-    filter: brightness(0) saturate(0);
   }
