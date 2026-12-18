@@ -67,9 +67,13 @@
     </div>
 
     <div class="button-row timer-controls">
-      <button onclick="startTimer()">▶ Start</button>
-      <button onclick="pauseTimer()">⏸ Pauza</button>
+      <button id="timer-toggle" onclick="toggleTimer()" type="button">▶ Start</button>
       <button onclick="resetTimer()">⏹ Reset</button>
+      <div class="timer-manual">
+        <label for="manual-time" style="font-size:13px;">Čas (MM:SS)</label>
+        <input id="manual-time" type="text" placeholder="MM:SS" maxlength="5">
+        <button onclick="setManualTimer()">Nastavit čas</button>
+      </div>
     </div>
 
     <div class="button-row">
@@ -126,6 +130,9 @@
         };
         paint('quick-home-fouls', Math.max(0, Math.min(5, Number(data.homeFouls||0))));
         paint('quick-away-fouls', Math.max(0, Math.min(5, Number(data.awayFouls||0))));
+        // Keep play/pause toggle in sync with live running state (incl. sync)
+        state.running = !!data.running;
+        updateTimerButton();
       } catch {}
     };
 

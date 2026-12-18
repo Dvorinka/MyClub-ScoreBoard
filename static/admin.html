@@ -60,10 +60,14 @@
       </label>
     </div>
     
-    <div class="button-row">
-      <button onclick="startTimer()">▶ Start</button>
-      <button onclick="pauseTimer()">⏸ Pauza</button>
+    <div class="button-row timer-controls">
+      <button id="timer-toggle" onclick="toggleTimer()" type="button">▶ Start</button>
       <button onclick="resetTimer()">⏹ Reset</button>
+      <div class="timer-manual">
+        <label for="manual-time" style="font-size:13px;">Čas (MM:SS)</label>
+        <input id="manual-time" type="text" placeholder="MM:SS" maxlength="5">
+        <button onclick="setManualTimer()">Nastavit čas</button>
+      </div>
     </div>
 
     <div class="button-row">

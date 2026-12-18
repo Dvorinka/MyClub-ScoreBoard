@@ -597,6 +597,7 @@ func main() {
 	http.HandleFunc("/api/stream", stream)
 	http.HandleFunc("/api/timer/start", startTimerHandler)
 	http.HandleFunc("/api/timer/pause", pauseTimerHandler)
+	http.HandleFunc("/api/timer/set", setTimerHandler)
 	http.HandleFunc("/api/timer/reset", resetTimerHandler)
 	http.HandleFunc("/api/import", importHandler)
 	http.HandleFunc("/api/export", exportHandler)
@@ -864,8 +865,36 @@ func resetTimerHandler(w http.ResponseWriter, r *http.Request) {
 	state.Running = false
 	elapsedSeconds = 0
 	startTime = time.Time{}
-	state.Timer = "00:00"
+    state.Timer = "00:00"
     state.Half = 1
+	stateMu.Unlock()
+	broadcast()
+	w.WriteHeader(http.StatusOK)
+}
+
+// setTimerHandler manually sets the timer to an arbitrary MM:SS (higher or lower).
+// When running, startTime is adjusted so the timer continues from the new value.
+func setTimerHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
+    type req struct {
+        Timer string `json:"timer"`
+    }
+    var q req
+    if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+        http.Error(w, err.Error(), http.StatusBadRequest)
+        return
+    }
+    sec := parseTimerToSeconds(q.Timer)
+	stateMu.Lock()
+	elapsedSeconds = sec
+	state.Timer = fmt.Sprintf("%02d:%02d", elapsedSeconds/60, elapsedSeconds%60)
+	if state.Running {
+		startTime = time.Now().Add(-time.Duration(elapsedSeconds) * time.Second)
+	} else {
+		startTime = time.Time{}
+	}
 	stateMu.Unlock()
 	broadcast()
 	w.WriteHeader(http.StatusOK)

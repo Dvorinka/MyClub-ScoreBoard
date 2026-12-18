@@ -57,6 +57,7 @@ async function loadState() {
   }
   // If logos exist but colors are missing, try to derive
   tryAutoColorsFromLogos();
+  updateTimerButton();
 }
 
 function updateInputs() {
@@ -225,13 +226,47 @@ function setFouls(team, count) {
   saveState();
 }
 
-async function startTimer() {
-  await fetch('/api/timer/start', { method: 'POST' });
+async function toggleTimer() {
+  if (state.running) {
+    await pauseTimer();
+  } else {
+    await startTimer();
+  }
+  await loadState();
+  updateTimerButton();
 }
 
-async function pauseTimer() {
-  await fetch('/api/timer/pause', { method: 'POST' });
+function updateTimerButton() {
+  const btn = document.getElementById('timer-toggle');
+  if (!btn) return;
+  if (state.running) {
+    btn.innerText = '⏸ Pauza';
+    btn.classList.add('pausing');
+  } else {
+    btn.innerText = '▶ Start';
+    btn.classList.remove('pausing');
+  }
 }
+
+// Ruční zadání času (MM:SS), výše nebo níže než aktuální
+async function setManualTimer() {
+  const inp = document.getElementById('manual-time');
+  if (!inp || !inp.value.trim()) return;
+  try {
+    const res = await fetch('/api/timer/set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timer: inp.value.trim() })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    await loadState();
+    updateTimerButton();
+  } catch (e) {
+    alert('Nastavení času se nezdařilo: ' + e);
+  }
+}
+
+async function startTimer() {
 
 async function resetTimer() {
   await fetch('/api/timer/reset', { method: 'POST' });
@@ -430,6 +465,9 @@ window.resetScores = resetScores;
 window.startTimer = startTimer;
 window.pauseTimer = pauseTimer;
 window.resetTimer = resetTimer;
+window.toggleTimer = toggleTimer;
+window.setManualTimer = setManualTimer;
+window.updateTimerButton = updateTimerButton;
 window.swapSides = swapSides;
 window.startSecondHalf = startSecondHalf;
 window.importFromFile = importFromFile;
@@ -470,8 +508,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // not expected, but keep for completeness
   });
 
-  bindIfNoInline("button[onclick*=\"startTimer()\"]", () => startTimer());
-  bindIfNoInline("button[onclick*=\"pauseTimer()\"]", () => pauseTimer());
+  bindIfNoInline("button[onclick*=\"toggleTimer()\"]", () => toggleTimer());
+  bindIfNoInline("button[onclick*=\"setManualTimer()\"]", () => setManualTimer());
   bindIfNoInline("button[onclick*=\"resetTimer()\"]", () => resetTimer());
 
   bindIfNoInline("button[onclick*=\"swapSides()\"]", () => swapSides());
