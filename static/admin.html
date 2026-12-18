@@ -16,6 +16,20 @@
       </a>
     </div>
 
+    <h2>Sync mód</h2>
+    <div class="form-grid">
+      <label>Zdroj dat (interní URL)
+        <input type="text" id="sync-source" placeholder="http://127.0.0.1:5555">
+      </label>
+      <label>Veřejná URL zdroje (pro loga)
+        <input type="text" id="sync-public" placeholder="https://displej.bizoniuh.cz">
+      </label>
+    </div>
+    <div class="button-row">
+      <button id="sync-toggle" type="button" onclick="toggleSyncMode()">Zapnout sync</button>
+      <span id="sync-status" style="align-self:center;font-weight:bold"></span>
+    </div>
+
     <div class="form-grid">
       <label>Domácí tým
         <input id="homeName" type="text" placeholder="Název domácích">
@@ -169,5 +183,46 @@
 
   </div>
   <script data-cfasync="false" defer src="script.js"></script>
+  <script>
+    // --- Sync mód UI ---
+    let syncOn = false;
+    async function refreshSyncStatus() {
+      try {
+        const r = await fetch('/api/sync');
+        const d = await r.json();
+        syncOn = !!d.enabled;
+        const src = document.getElementById('sync-source');
+        const pub = document.getElementById('sync-public');
+        if (src && document.activeElement !== src) src.value = d.source || '';
+        if (pub && document.activeElement !== pub) pub.value = d.publicBase || '';
+        const btn = document.getElementById('sync-toggle');
+        const st = document.getElementById('sync-status');
+        if (btn) btn.innerText = syncOn ? 'Vypnout sync' : 'Zapnout sync';
+        if (st) {
+          st.innerText = syncOn ? (d.connected ? 'SYNC: připojeno' : 'SYNC: zdroj nedostupný') : '';
+          st.style.color = syncOn ? (d.connected ? '#16a34a' : '#dc2626') : '#64748b';
+        }
+      } catch {}
+    }
+    async function toggleSyncMode() {
+      const srcEl = document.getElementById('sync-source');
+      const pubEl = document.getElementById('sync-public');
+      try {
+        const r = await fetch('/api/sync', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            enabled: !syncOn,
+            source: srcEl ? srcEl.value.trim() : '',
+            publicBase: pubEl ? pubEl.value.trim() : '',
+          }),
+        });
+        if (!r.ok) { alert('Sync: ' + (await r.text())); return; }
+      } catch (e) { alert('Sync: ' + e); return; }
+      refreshSyncStatus();
+    }
+    refreshSyncStatus();
+    setInterval(refreshSyncStatus, 3000);
+  </script>
 </body>
 </html>
