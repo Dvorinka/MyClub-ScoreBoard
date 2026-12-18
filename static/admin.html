@@ -198,6 +198,17 @@
     </div>
 
   </div>
+  <div id="reset-confirm-modal" class="modal" style="display:none;">
+    <div class="modal-backdrop" onclick="cancelResetConfirm()"></div>
+    <div class="modal-card">
+      <h3>Opravdu resetovat čas?</h3>
+      <p>Toto vynuluje čas na 00:00 a zastaví ho.</p>
+      <div class="modal-actions">
+        <button type="button" onclick="cancelResetConfirm()">Zrušit</button>
+        <button type="button" class="modal-confirm" onclick="doResetConfirm()">Potvrdit</button>
+      </div>
+    </div>
+  </div>
   <script data-cfasync="false" defer src="script.js"></script>
   <script>
     // --- Sync mód UI ---

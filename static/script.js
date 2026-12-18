@@ -281,8 +281,39 @@ async function setManualTimer() {
 async function startTimer() {
 
 async function resetTimer() {
+  if (!(await confirmReset())) return;
   await fetch('/api/timer/reset', { method: 'POST' });
 }
+
+// --- Reset confirmation modal (Czech) ---
+function confirmReset() {
+  return new Promise(resolve => {
+    const modal = document.getElementById('reset-confirm-modal');
+    if (!modal) { resolve(true); return; }
+    modal.style.display = 'flex';
+    window.__resetResolve = resolve;
+  });
+}
+
+function doResetConfirm() {
+  closeResetConfirm();
+  const r = window.__resetResolve;
+  if (r) { window.__resetResolve = null; r(true); }
+}
+
+function cancelResetConfirm() {
+  closeResetConfirm();
+  const r = window.__resetResolve;
+  if (r) { window.__resetResolve = null; r(false); }
+}
+
+function closeResetConfirm() {
+  const modal = document.getElementById('reset-confirm-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+window.doResetConfirm = doResetConfirm;
+window.cancelResetConfirm = cancelResetConfirm;
 
 // Swap teams and scores (also names, logos, shorts, colors)
 async function swapSides() {
