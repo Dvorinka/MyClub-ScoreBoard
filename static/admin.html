@@ -54,6 +54,13 @@
       <button onclick="resetScores()">Reset Skóre</button>
     </div>
 
+    <div class="button-row">
+      <button onclick="addFoul('home')">+ Faul Domácí</button>
+      <button onclick="removeFoul('home')">− Faul Domácí</button>
+      <button onclick="addFoul('away')">+ Faul Hosté</button>
+      <button onclick="removeFoul('away')">− Faul Hosté</button>
+    </div>
+
     <div class="form-grid">
       <label>Délka poločasu (min)
         <input id="halfLength" type="number" value="45" min="1">
