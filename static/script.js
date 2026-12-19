@@ -253,7 +253,7 @@ async function setManualTimer() {
   const inp = document.getElementById('manual-time');
   if (!inp || !inp.value.trim()) return;
   const v = inp.value.trim();
-  const m = v.match(/^(\d{1,2}):(\d{2})$/);
+  const m = v.match(/^(\d{1,3}):(\d{2})$/);
   if (!m) {
     alert('Zadejte čas ve formátu MM:SS (např. 12:30).');
     return;
@@ -272,7 +272,7 @@ async function setManualTimer() {
     if (!res.ok) throw new Error(await res.text());
     await loadState();
     updateTimerButton();
-    inp.value = '';
+    if (inp.value.trim() === v) inp.value = '';
   } catch (e) {
     alert('Nastavení času se nezdařilo: ' + e);
   }
@@ -521,19 +521,22 @@ async function deleteSave(filename) {
 }
 
 async function editSave(filename) {
-  const newName = prompt('Nový název uloženého stavu:', filename);
+  const entered = prompt('Nový název uloženého stavu:', filename);
+  const newName = entered ? entered.trim() : '';
   if (!newName || newName === filename) return;
-  // Load the saved match into the form, save under the new name, then delete the old one
-  const res = await fetch('/api/load?filename=' + encodeURIComponent(filename + '.json'), { method: 'POST' });
-  if (!res.ok) { alert('Načtení se nepodařilo'); return; }
-  await loadState();
-  const saveRes = await fetch('/api/save', {
+  const res = await fetch('/api/rename', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: newName })
+    body: JSON.stringify({ oldName: filename, newName })
   });
-  if (!saveRes.ok) { alert('Uložení se nezdařilo'); return; }
-  await fetch('/api/delete?filename=' + encodeURIComponent(filename + '.json'), { method: 'DELETE' });
+  if (!res.ok) {
+    if (res.status === 409) {
+      alert('Soubor s tímto názvem už existuje');
+    } else {
+      alert('Přejmenování se nezdařilo');
+    }
+    return;
+  }
   refreshSavesList();
 }
 
