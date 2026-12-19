@@ -279,6 +279,12 @@ async function setManualTimer() {
 }
 
 async function startTimer() {
+  await fetch('/api/timer/start', { method: 'POST' });
+}
+
+async function pauseTimer() {
+  await fetch('/api/timer/pause', { method: 'POST' });
+}
 
 async function resetTimer() {
   if (!(await confirmReset())) return;
