@@ -47,9 +47,14 @@
     </div>
     
     <div class="button-row">
-      <button onclick="startTimer()">▶ Start</button>
-      <button onclick="pauseTimer()">⏸ Pauza</button>
+      <button onclick="toggleTimer()" id="timer-toggle">⏯ Start / Pauza</button>
       <button onclick="resetTimer()">⏹ Reset</button>
+    </div>
+
+    <div class="button-row">
+      <div style="font-size: 12px; color: #666; margin-top: 8px;">
+        <strong>Klávesové zkratky:</strong> Mezerník = Start/Pauza · R = Reset skóre · H/G = Domácí ± gól · J/K = Hosté ± gól
+      </div>
     </div>
 
     <div class="button-row">

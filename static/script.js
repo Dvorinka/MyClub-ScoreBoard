@@ -233,6 +233,14 @@ async function pauseTimer() {
   await fetch('/api/timer/pause', { method: 'POST' });
 }
 
+function toggleTimer() {
+  if (state.Running) {
+    pauseTimer();
+  } else {
+    startTimer();
+  }
+}
+
 async function resetTimer() {
   await fetch('/api/timer/reset', { method: 'POST' });
 }
@@ -354,6 +362,7 @@ if (themeSelect) {
 }
 
 loadState();
+initKeyboardControls();
 
 // Import dat z JSON souboru
 async function importFromFile(file) {
@@ -424,11 +433,49 @@ refreshSavesList();
 
 // Ensure functions are available globally for inline onclick handlers
 // This helps in environments where script execution order or scoping is altered (e.g., Cloudflare optimizations)
+function initKeyboardControls() {
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    const key = e.key.toLowerCase();
+    switch (key) {
+      case ' ':
+        e.preventDefault();
+        toggleTimer();
+        break;
+      case 'r':
+        e.preventDefault();
+        if (confirm('Opravdu resetovat skóre?')) {
+          resetScores();
+        }
+        break;
+      case 'h':
+        e.preventDefault();
+        addGoal('home');
+        break;
+      case 'g':
+        e.preventDefault();
+        removeGoal('home');
+        break;
+      case 'j':
+        e.preventDefault();
+        addGoal('away');
+        break;
+      case 'k':
+        e.preventDefault();
+        removeGoal('away');
+        break;
+    }
+  });
+}
+
 window.addGoal = addGoal;
 window.removeGoal = removeGoal;
 window.resetScores = resetScores;
 window.startTimer = startTimer;
 window.pauseTimer = pauseTimer;
+window.toggleTimer = toggleTimer;
 window.resetTimer = resetTimer;
 window.swapSides = swapSides;
 window.startSecondHalf = startSecondHalf;

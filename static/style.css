@@ -14,6 +14,23 @@ body {
     gap: 18px;
   }
 
+  /* Logo centered above timer, no padding/margin, white bedding */
+  .time-logo {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+  .time-logo img {
+    display: block;
+    max-width: 120px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+
   /* Foul dots (overlay) */
   .fouls-bar {
     display: flex;
