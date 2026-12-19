@@ -1062,7 +1062,6 @@
   }
 
   body.admin .kbd-hint,
-  body.admin .keyboard-note,
   body.admin .keyboard-legend {
     display: none;
   }
