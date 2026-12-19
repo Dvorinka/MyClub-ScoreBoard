@@ -936,7 +936,7 @@ func timerLoop() {
 func parseTimerStrict(timer string) (int, bool) {
     // očekáváme tvar MM:SS; minuty mohou být i víceciferné
     parts := strings.Split(timer, ":")
-    if len(parts) != 2 || parts[0] == "" || len(parts[1]) != 2 {
+    if len(parts) != 2 || parts[0] == "" || len(parts[0]) > 3 || len(parts[1]) != 2 {
         return 0, false
     }
     for _, r := range parts[0] + parts[1] {
