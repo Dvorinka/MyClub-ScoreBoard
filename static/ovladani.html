@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Ovládání – Rychlé</title>
-  <link rel="stylesheet" href="style.css?v=20261219">
+  <link rel="stylesheet" href="style.css?v=20261219h">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 </head>
 <body class="admin">
@@ -12,7 +12,7 @@
 
     <!-- Rychlé skóre + náhled skóre/času -->
     <div class="quick-controls">
-      <div class="team-box">
+      <div class="team-box" id="quick-home-box">
         <div class="logo-wrap">
           <img id="quick-homeLogo" alt="Logo domácích" src=""/>
         </div>
@@ -39,7 +39,7 @@
         <div class="live-time" id="quick-timer">00:00</div>
         <span id="quick-timer-status" class="timer-status"><span class="dot"></span> <span id="quick-timer-status-text">Pauza</span></span>
       </div>
-      <div class="team-box">
+      <div class="team-box" id="quick-away-box">
         <div class="logo-wrap">
           <img id="quick-awayLogo" alt="Logo hostů" src=""/>
         </div>
@@ -78,7 +78,7 @@
     </div>
 
     <div class="button-row">
-      <div style="font-size: 12px; color: #666; margin-top: 8px;">
+      <div class="keyboard-note" style="font-size: 12px; color: #666; margin-top: 8px;">
         <strong>Klávesové zkratky:</strong> Mezerník = Start/Pauza · R = Reset skóre · H/G = Domácí ± gól · J/K = Hosté ± gól
       </div>
     </div>
@@ -137,49 +137,36 @@
     </div>
   </div>
 
-  <script data-cfasync="false" defer src="script.js?v=20261219c"></script>
+  <script data-cfasync="false" defer src="script.js?v=20261219h"></script>
   <script>
     // Jednoduché živé napojení na stav pro zobrazení skóre/času a log
-    const es = new EventSource('/api/stream');
-    es.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        const hs = Number(data.homeScore || 0);
-        const as = Number(data.awayScore || 0);
-        const timer = data.timer || '00:00';
-        document.getElementById('quick-score').innerText = `${hs} - ${as}`;
-        document.getElementById('quick-timer').innerText = timer;
-        const hl = document.getElementById('quick-homeLogo');
-        const al = document.getElementById('quick-awayLogo');
-        if (hl) {
-          if (data.homeLogo) hl.src = data.homeLogo; else hl.removeAttribute('src');
-        }
-        if (al) {
-          if (data.awayLogo) al.src = data.awayLogo; else al.removeAttribute('src');
-        }
-        // Paint fouls state
-        const paint = (elId, count) => {
-          const dots = document.querySelectorAll(`#${elId} .foul-dot`);
-          dots.forEach((d,i)=>{ if (i < count) d.classList.add('active'); else d.classList.remove('active'); });
-        };
-        paint('quick-home-fouls', Math.max(0, Math.min(5, Number(data.homeFouls||0))));
-        paint('quick-away-fouls', Math.max(0, Math.min(5, Number(data.awayFouls||0))));
-        // Keep play/pause toggle in sync with live running state (incl. sync)
-        state.running = !!data.running;
-        updateTimerButton();
-        const st = document.getElementById('quick-timer-status');
-        const stt = document.getElementById('quick-timer-status-text');
-        if (st) st.classList.toggle('running', !!data.running);
-        if (stt) stt.innerText = data.running ? 'Běží' : 'Pauza';
-      } catch {}
-    };
+    window.addEventListener('DOMContentLoaded', () => {
+      const es = new EventSource('/api/stream');
+      es.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          const dirty = hasPendingStateSave();
+          if (!dirty) {
+            Object.assign(state, data);
+          } else if (data.timer) {
+            state.timer = data.timer;
+          }
+          state.running = !!data.running;
+          updateTimerButton();
+          updateQuickControls(state);
+        } catch {}
+      };
+    });
 
     // --- Sync mód UI ---
     let syncOn = false;
+    let syncStatusRequestSeq = 0;
     async function refreshSyncStatus() {
+      const requestSeq = ++syncStatusRequestSeq;
       try {
         const r = await fetch('/api/sync');
         const d = await r.json();
+        if (requestSeq !== syncStatusRequestSeq) return;
         syncOn = !!d.enabled;
         const src = document.getElementById('sync-source');
         const pub = document.getElementById('sync-public');

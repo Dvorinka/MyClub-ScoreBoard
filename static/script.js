@@ -58,6 +58,7 @@ async function loadState() {
   // If logos exist but colors are missing, try to derive
   tryAutoColorsFromLogos();
   updateTimerButton();
+  updateQuickControls();
 }
 
 function updateInputs() {
@@ -162,12 +163,64 @@ function dominantColorFromImage(url) {
   });
 }
 
+let saveInFlight = false;
+let savePending = false;
+
+function hasPendingStateSave() {
+  return saveInFlight || savePending;
+}
+
 function saveState() {
+  if (saveInFlight) {
+    savePending = true;
+    return;
+  }
+  saveInFlight = true;
   fetch("/api/update", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(state)
+  }).catch(() => {}).finally(() => {
+    saveInFlight = false;
+    if (savePending) {
+      savePending = false;
+      saveState();
+    }
   });
+}
+
+function updateQuickControls(data = state) {
+  const hs = Number(data.homeScore || 0);
+  const as = Number(data.awayScore || 0);
+  const qs = document.getElementById('quick-score');
+  if (qs) qs.textContent = `${hs} - ${as}`;
+  const qt = document.getElementById('quick-timer');
+  if (qt && data.timer) qt.textContent = data.timer;
+  const hl = document.getElementById('quick-homeLogo');
+  const al = document.getElementById('quick-awayLogo');
+  if (hl && typeof data.homeLogo !== 'undefined') {
+    if (data.homeLogo) hl.src = data.homeLogo; else hl.removeAttribute('src');
+  }
+  if (al && typeof data.awayLogo !== 'undefined') {
+    if (data.awayLogo) al.src = data.awayLogo; else al.removeAttribute('src');
+  }
+  const homeBox = document.getElementById('quick-home-box');
+  const awayBox = document.getElementById('quick-away-box');
+  if (homeBox && typeof data.homeLogo !== 'undefined') homeBox.classList.toggle('no-logo', !data.homeLogo);
+  if (awayBox && typeof data.awayLogo !== 'undefined') awayBox.classList.toggle('no-logo', !data.awayLogo);
+  const paint = (elId, count) => {
+    document.querySelectorAll(`#${elId} .foul-dot`).forEach((d, i) => {
+      d.classList.toggle('active', i < count);
+    });
+  };
+  paint('quick-home-fouls', Math.max(0, Math.min(5, Number(data.homeFouls || 0))));
+  paint('quick-away-fouls', Math.max(0, Math.min(5, Number(data.awayFouls || 0))));
+  const st = document.getElementById('quick-timer-status');
+  const stt = document.getElementById('quick-timer-status-text');
+  if (typeof data.running !== 'undefined') {
+    if (st) st.classList.toggle('running', !!data.running);
+    if (stt) stt.textContent = data.running ? 'Běží' : 'Pauza';
+  }
 }
 
 // Export current state to JSON file
@@ -191,20 +244,23 @@ async function exportToFile() {
 }
 
 function addGoal(team) {
-  if (team === "home") state.homeScore++;
-  if (team === "away") state.awayScore++;
+  if (team === "home") state.homeScore = (state.homeScore || 0) + 1;
+  if (team === "away") state.awayScore = (state.awayScore || 0) + 1;
+  updateQuickControls();
   saveState();
 }
 
 function resetScores() {
   state.homeScore = 0;
   state.awayScore = 0;
+  updateQuickControls();
   saveState();
 }
 
 function removeGoal(team) {
   if (team === "home") state.homeScore = Math.max(0, (state.homeScore || 0) - 1);
   if (team === "away") state.awayScore = Math.max(0, (state.awayScore || 0) - 1);
+  updateQuickControls();
   saveState();
 }
 
@@ -212,28 +268,36 @@ function removeGoal(team) {
 function addFoul(team) {
   if (team === 'home') state.homeFouls = Math.min(5, (state.homeFouls || 0) + 1);
   if (team === 'away') state.awayFouls = Math.min(5, (state.awayFouls || 0) + 1);
+  updateQuickControls();
   saveState();
 }
 function removeFoul(team) {
   if (team === 'home') state.homeFouls = Math.max(0, (state.homeFouls || 0) - 1);
   if (team === 'away') state.awayFouls = Math.max(0, (state.awayFouls || 0) - 1);
+  updateQuickControls();
   saveState();
 }
 function setFouls(team, count) {
   const v = Math.max(0, Math.min(5, Number(count||0)));
   if (team === 'home') state.homeFouls = v;
   if (team === 'away') state.awayFouls = v;
+  updateQuickControls();
   saveState();
 }
 
-async function toggleTimer() {
-  if (state.running) {
-    await pauseTimer();
-  } else {
-    await startTimer();
-  }
-  await loadState();
+let timerChain = Promise.resolve();
+function toggleTimer() {
+  const targetRunning = !state.running;
+  state.running = targetRunning;
   updateTimerButton();
+  updateQuickControls();
+  timerChain = timerChain.then(async () => {
+    if (targetRunning) await startTimer(); else await pauseTimer();
+  }).catch(async () => {
+    try { await loadState(); } catch {}
+    alert(targetRunning ? 'Start času se nezdařil' : 'Pozastavení času se nezdařilo');
+  });
+  return timerChain;
 }
 
 function updateTimerButton() {
@@ -263,32 +327,47 @@ async function setManualTimer() {
     alert('Sekundy musí být 00–59.');
     return;
   }
+  const minutes = String(Number(m[1])).padStart(2, '0');
+  const formatted = `${minutes}:${m[2]}`;
+  state.timer = formatted;
+  updateQuickControls();
   try {
     const res = await fetch('/api/timer/set', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ timer: v })
+      body: JSON.stringify({ timer: formatted })
     });
     if (!res.ok) throw new Error(await res.text());
-    await loadState();
-    updateTimerButton();
     if (inp.value.trim() === v) inp.value = '';
   } catch (e) {
+    try { await loadState(); } catch {}
     alert('Nastavení času se nezdařilo: ' + e);
   }
 }
 
 async function startTimer() {
-  await fetch('/api/timer/start', { method: 'POST' });
+  const res = await fetch('/api/timer/start', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 async function pauseTimer() {
-  await fetch('/api/timer/pause', { method: 'POST' });
+  const res = await fetch('/api/timer/pause', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 async function resetTimer() {
   if (!(await confirmReset())) return;
-  await fetch('/api/timer/reset', { method: 'POST' });
+  state.timer = '00:00';
+  state.running = false;
+  updateTimerButton();
+  updateQuickControls();
+  try {
+    const res = await fetch('/api/timer/reset', { method: 'POST' });
+    if (!res.ok) throw new Error(await res.text());
+  } catch (e) {
+    try { await loadState(); } catch {}
+    alert('Reset času se nezdařil');
+  }
 }
 
 // --- Reset confirmation modal (Czech) ---
@@ -464,14 +543,17 @@ function toColorInput(val){
 }
 
 // --- Server persistence helpers (Admin only) ---
+let savesRequestSeq = 0;
 async function refreshSavesList() {
   const container = document.getElementById('savesList');
   if (!container) return; // not on admin page
+  const requestSeq = ++savesRequestSeq;
   container.innerHTML = '';
   try {
     const res = await fetch('/api/saves');
     if (!res.ok) throw new Error('bad');
     const arr = await res.json();
+    if (requestSeq !== savesRequestSeq) return;
     for (const name of arr) {
       const base = name.replace(/\.json$/, '');
       const card = document.createElement('div');

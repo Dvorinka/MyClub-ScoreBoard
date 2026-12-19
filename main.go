@@ -1,7 +1,9 @@
 package main
 
 import (
+    "bufio"
     "bytes"
+    "context"
     "encoding/json"
     "fmt"
     "image"
@@ -17,6 +19,7 @@ import (
     "strconv"
     "strings"
     "sync"
+    "sync/atomic"
     "time"
 )
 
@@ -694,6 +697,7 @@ var stateMu sync.Mutex
 var startTime time.Time // kdy byl timer naposledy spuštěn
 var elapsedSeconds int  // kolik sekund už uběhlo (přičítá se od startTime)
 var httpClient = &http.Client{Timeout: 7 * time.Second}
+var syncStreamClient = &http.Client{}
 
 func main() {
     // ensure saved directory exists
@@ -701,9 +705,17 @@ func main() {
     // ensure uploads directories exist
     _ = os.MkdirAll("uploads/sponsors", 0755)
 	staticFS := http.FileServer(http.Dir("static"))
-	// no-cache: Cloudflare and browsers revalidate (cheap 304), so deploys show up immediately
+	// Versioned assets cache immutably; everything else revalidates so deploys show up immediately.
 	http.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
+		asset := strings.HasSuffix(r.URL.Path, ".css") || strings.HasSuffix(r.URL.Path, ".js") ||
+			strings.HasSuffix(r.URL.Path, ".png") || strings.HasSuffix(r.URL.Path, ".jpg") ||
+			strings.HasSuffix(r.URL.Path, ".jpeg") || strings.HasSuffix(r.URL.Path, ".gif") ||
+			strings.HasSuffix(r.URL.Path, ".webp") || strings.HasSuffix(r.URL.Path, ".svg")
+		if asset && strings.Contains(r.URL.RawQuery, "v=") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		staticFS.ServeHTTP(w, r)
 	}))
     // Serve uploads (sponsors logos and QR)
@@ -847,7 +859,7 @@ func stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	ch := make(chan string)
+	ch := make(chan string, 16)
 	mu.Lock()
 	clients[ch] = true
 	mu.Unlock()
@@ -859,16 +871,41 @@ func stream(w http.ResponseWriter, r *http.Request) {
 		close(ch)
 	}()
 
+	writeEvent := func(payload string) bool {
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", payload); err != nil {
+			return false
+		}
+		w.(http.Flusher).Flush()
+		return true
+	}
+
 	// po připojení rovnou pošleme aktuální stav
 	stateMu.Lock()
 	initial, _ := json.Marshal(state)
 	stateMu.Unlock()
-	fmt.Fprintf(w, "data: %s\n\n", initial)
-	w.(http.Flusher).Flush()
+	if !writeEvent(string(initial)) {
+		return
+	}
 
-	for msg := range ch {
-		fmt.Fprintf(w, "data: %s\n\n", msg)
-		w.(http.Flusher).Flush()
+	heartbeat := time.NewTicker(25 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
+			if !writeEvent(msg) {
+				return
+			}
+		case <-heartbeat.C:
+			if _, err := fmt.Fprintf(w, ": ping\n\n"); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+		case <-r.Context().Done():
+			return
+		}
 	}
 }
 
@@ -879,7 +916,18 @@ func broadcast() {
 	mu.Lock()
 	defer mu.Unlock()
 	for ch := range clients {
-		ch <- string(data)
+		select {
+		case ch <- string(data):
+		default:
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- string(data):
+			default:
+			}
+		}
 	}
 }
 
@@ -1124,6 +1172,7 @@ var (
     syncMu        sync.RWMutex
     syncCfg       = SyncConfig{Enabled: false, Source: "http://127.0.0.1:5555", PublicBase: "https://displej.bizoniuh.cz"}
     syncConnected bool
+    syncVersionCh = make(chan struct{})
 )
 
 const syncConfigPath = "saved/sync.json"
@@ -1159,6 +1208,12 @@ func getSyncStatus() (SyncConfig, bool) {
     return syncCfg, syncConnected
 }
 
+func getSyncConfig() (SyncConfig, <-chan struct{}) {
+	syncMu.RLock()
+	defer syncMu.RUnlock()
+	return syncCfg, syncVersionCh
+}
+
 func setSyncConnected(v bool) {
     syncMu.Lock()
     syncConnected = v
@@ -1181,48 +1236,107 @@ func rewriteAssetURL(src, publicBase string) string {
     return base + src
 }
 
-// syncLoop pravidelně tahá stav ze zdroje a aplikuje ho na lokální stav
+// syncLoop sleduje zdroj přes SSE, takže změny se aplikují okamžitě bez pravidelného pollování.
 func syncLoop() {
-    ticker := time.NewTicker(400 * time.Millisecond)
-    defer ticker.Stop()
-    var lastJSON []byte
-    for range ticker.C {
-        if !syncIsOn() {
-            continue
-        }
-        cfg, _ := getSyncStatus()
-        resp, err := httpClient.Get(strings.TrimRight(cfg.Source, "/") + "/api/state")
-        if err != nil {
-            setSyncConnected(false)
-            continue
-        }
-        body, err := io.ReadAll(resp.Body)
-        resp.Body.Close()
-        if err != nil || resp.StatusCode != http.StatusOK {
-            setSyncConnected(false)
-            continue
-        }
-        var peer Scoreboard
-        if json.Unmarshal(body, &peer) != nil {
-            setSyncConnected(false)
-            continue
-        }
-        peer.HomeLogo = rewriteAssetURL(peer.HomeLogo, cfg.PublicBase)
-        peer.AwayLogo = rewriteAssetURL(peer.AwayLogo, cfg.PublicBase)
-        setSyncConnected(true)
-        if bytes.Equal(body, lastJSON) {
-            continue // bez změny
-        }
-        lastJSON = append(lastJSON[:0], body...)
-        stateMu.Lock()
-        state = peer
-        elapsedSeconds = parseTimerToSeconds(state.Timer)
-        if state.Running {
-            startTime = time.Now().Add(-time.Duration(elapsedSeconds) * time.Second)
-        }
-        stateMu.Unlock()
-        broadcast()
-    }
+	for {
+		cfg, versionCh := getSyncConfig()
+		if !cfg.Enabled || strings.TrimSpace(cfg.Source) == "" {
+			setSyncConnected(false)
+			<-versionCh
+			continue
+		}
+		if err := followSyncStream(cfg, versionCh); err != nil {
+			setSyncConnected(false)
+		}
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-versionCh:
+		}
+	}
+}
+
+func followSyncStream(cfg SyncConfig, versionCh <-chan struct{}) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-versionCh:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	var lastActivity atomic.Int64
+	lastActivity.Store(time.Now().UnixNano())
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				last := time.Unix(0, lastActivity.Load())
+				if time.Since(last) > 45*time.Second {
+					cancel()
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	target := strings.TrimRight(cfg.Source, "/") + "/api/stream"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	resp, err := syncStreamClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("sync stream vrátil %s", resp.Status)
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
+	for scanner.Scan() {
+		lastActivity.Store(time.Now().UnixNano())
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "" {
+			continue
+		}
+		var peer Scoreboard
+		if err := json.Unmarshal([]byte(payload), &peer); err != nil {
+			return err
+		}
+		applySyncedState(peer, cfg.PublicBase)
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	return fmt.Errorf("sync stream byl ukončen")
+}
+
+func applySyncedState(peer Scoreboard, publicBase string) {
+	peer.HomeLogo = rewriteAssetURL(peer.HomeLogo, publicBase)
+	peer.AwayLogo = rewriteAssetURL(peer.AwayLogo, publicBase)
+	stateMu.Lock()
+	state = peer
+	elapsedSeconds = parseTimerToSeconds(state.Timer)
+	if state.Running {
+		startTime = time.Now().Add(-time.Duration(elapsedSeconds) * time.Second)
+	} else {
+		startTime = time.Time{}
+	}
+	stateMu.Unlock()
+	setSyncConnected(true)
+	broadcast()
 }
 
 // proxyToSource přesměruje požadavek na zdrojový server, pokud je sync zapnutý.
@@ -1325,6 +1439,9 @@ func setSyncState(w http.ResponseWriter, r *http.Request) {
     if req.PublicBase != "" {
         syncCfg.PublicBase = req.PublicBase
     }
+    syncConnected = false
+    close(syncVersionCh)
+    syncVersionCh = make(chan struct{})
     saveSyncConfigLocked()
     syncMu.Unlock()
     w.Header().Set("Content-Type", "application/json")

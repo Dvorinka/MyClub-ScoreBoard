@@ -238,6 +238,7 @@
   }
 
   .admin-container {
+    box-sizing: border-box;
     max-width: 960px;
     width: calc(100% - 32px);
     margin: 48px auto;
@@ -782,20 +783,74 @@
 
   /* Variant 4 simple card */
   .v4 .v4-card {
-    width: 340px;
+    width: min(340px, calc(100vw - 32px));
     margin: 24px auto;
-    border: 1px solid #e5e7eb;
-    border-radius: 16px;
-    background: #fff;
+    border: 1px solid #dbe3ec;
+    border-radius: 20px;
+    background: #edf2f7;
     box-shadow: 0 10px 30px rgba(2,6,23,0.18);
-    padding: 16px;
     color: #0f172a;
+    overflow: hidden;
   }
-  .v4 .v4-row { display: flex; gap: 8px; align-items: center; }
-  .v4 .v4-teamName { font-weight: 700; }
-  .v4 .v4-score { margin-left: auto; font-weight: 800; }
-  .v4 .v4-vs { text-align: center; font-weight: 800; padding: 6px 0; opacity: 0.8; }
-  .v4 .v4-footer { display: flex; justify-content: flex-end; font-size: 12px; opacity: 0.8; }
+  .v4 .v4-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 18px;
+  }
+  .v4 .v4-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 34px;
+  }
+  .v4 .v4-logo {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    flex: 0 0 auto;
+  }
+  .v4 .v4-logo:not([src]) { display: none; }
+  .v4 .v4-teamName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .v4 .v4-score {
+    margin-left: auto;
+    font-size: 16px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .v4 .v4-vs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .v4 .v4-vs span {
+    display: block;
+    height: 1px;
+    background: #e2e8f0;
+  }
+  .v4 .v4-vs span:first-child { width: 32px; }
+  .v4 .v4-vs span:last-child { flex: 1; }
+  .v4 .v4-footer {
+    padding: 10px 16px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
 
   /* Quick control layout (ovladani.html) */
   .quick-controls {
@@ -883,3 +938,226 @@
     body.admin .quick-controls .score-box { order: -1; }
   }
   .kbd-hint { display: block; font-size: 0.65em; font-weight: 400; opacity: 0.55; margin-top: 2px; pointer-events: none; }
+@media (max-width: 640px) {
+  body.admin *,
+  body.admin *::before,
+  body.admin *::after {
+    box-sizing: border-box;
+  }
+
+  body.admin .quick-controls {
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  body.admin .quick-controls .score-box {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    width: 100%;
+    padding: 8px 0 6px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+
+  body.admin .quick-controls .score-box {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-content: center;
+  }
+
+  body.admin .quick-controls .live-score {
+    min-width: 100px;
+    padding: 7px 12px;
+    font-size: 24px;
+  }
+
+  body.admin .quick-controls .live-time {
+    padding: 7px 10px;
+    font-size: 15px;
+  }
+
+  body.admin .quick-controls .timer-status {
+    margin-left: 0;
+  }
+
+  body.admin .quick-controls .team-box {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 8px;
+    align-items: center;
+    padding: 10px;
+  }
+
+
+  body.admin .quick-controls .team-box.no-logo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.admin .quick-controls .team-box.no-logo > .button-row,
+  body.admin .quick-controls .team-box.no-logo .fouls-ctrl {
+    grid-column: 1;
+  }
+
+  body.admin .quick-controls .logo-wrap {
+    grid-row: 1 / span 2;
+    width: 54px;
+    height: 54px;
+    border-radius: 10px;
+  }
+
+  body.admin .quick-controls .logo-wrap img {
+    max-width: 42px;
+    max-height: 42px;
+  }
+
+  body.admin .quick-controls .team-box > .button-row {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+  }
+
+  body.admin .quick-controls .team-box > .button-row button {
+    width: 100%;
+    min-height: 52px;
+    padding: 9px 6px;
+    border-radius: 12px;
+    font-size: 15px;
+    line-height: 1.1;
+  }
+
+  body.admin .quick-controls .fouls-ctrl {
+    grid-column: 2;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  body.admin .quick-controls .fouls-row {
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+
+  body.admin .quick-controls .fouls-buttons {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  body.admin .quick-controls .fouls-buttons button {
+    width: 100%;
+    min-height: 42px;
+    padding: 7px 4px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.1;
+  }
+
+  body.admin .kbd-hint,
+  body.admin .keyboard-note,
+  body.admin .keyboard-legend {
+    display: none;
+  }
+
+  body.admin .score-controls,
+  body.admin .foul-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  body.admin .score-controls button,
+  body.admin .foul-controls button {
+    width: 100%;
+    min-height: 52px;
+    padding: 9px 6px;
+    font-size: 15px;
+    line-height: 1.1;
+  }
+
+  body.admin .score-controls button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  body.admin .timer-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 8px;
+    width: auto;
+    margin-left: -14px;
+    margin-right: -14px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  body.admin .timer-controls > button {
+    width: 100%;
+    min-height: 52px;
+    padding: 9px 8px;
+    font-size: 16px;
+  }
+
+  body.admin .timer-controls .timer-manual {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    margin-left: 0;
+    gap: 8px;
+    white-space: normal;
+  }
+
+  body.admin .timer-controls .timer-manual label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  body.admin .timer-controls .timer-manual input {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+
+  body.admin .timer-controls .timer-manual button {
+    width: auto;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+
+  body.admin .saves-grid .save-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  body.admin .saves-grid .save-actions button {
+    width: 100%;
+    min-height: 40px;
+    padding: 7px 6px;
+    font-size: 13px;
+  }
+}
+body.admin .logo-wrap img:not([src]) {
+  display: none;
+}
+body.admin .quick-controls .team-box.no-logo .logo-wrap {
+  display: none;
+}
