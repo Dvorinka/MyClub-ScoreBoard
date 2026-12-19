@@ -651,3 +651,34 @@ async function uploadQRFromInput() {
 // expose for inline handlers
 window.uploadSponsorsFromInput = uploadSponsorsFromInput;
 window.uploadQRFromInput = uploadQRFromInput;
+
+// --- Klávesové zkratky: zobrazit příslušnou klávesu pod tlačítkem ---
+(function decorateKeyHints() {
+  const hints = [
+    ["addGoal('home')", 'H'],
+    ["removeGoal('home')", 'G'],
+    ["addGoal('away')", 'J'],
+    ["removeGoal('away')", 'K'],
+    ["addFoul('home')", 'U'],
+    ["removeFoul('home')", 'I'],
+    ["addFoul('away')", 'O'],
+    ["removeFoul('away')", 'P'],
+    ['toggleTimer()', 'Space'],
+    ['startTimer()', 'Space'],
+    ['pauseTimer()', 'Space'],
+    ['resetTimer()', 'R'],
+  ];
+  function decorate() {
+    hints.forEach(([action, key]) => {
+      document.querySelectorAll(`button[onclick*="${action}"]`).forEach((btn) => {
+        if (btn.querySelector('.kbd-hint')) return;
+        const s = document.createElement('span');
+        s.className = 'kbd-hint';
+        s.textContent = key;
+        btn.appendChild(s);
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorate);
+  else decorate();
+})();

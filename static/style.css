@@ -830,3 +830,4 @@
     }
     body.admin .quick-controls .score-box { order: -1; }
   }
+  .kbd-hint { display: block; font-size: 0.65em; font-weight: 400; opacity: 0.55; margin-top: 2px; pointer-events: none; }
