@@ -626,6 +626,57 @@
   }
   body.admin .sponsors-grid .sponsor-item button { width: 100%; }
 
+  /* Admin: saves grid */
+  body.admin .saves-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    align-items: stretch;
+    margin-top: 8px;
+  }
+  body.admin .saves-grid .save-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  body.admin .saves-grid .save-item .save-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: #111827;
+    margin-bottom: 4px;
+  }
+  body.admin .saves-grid .save-item .save-actions {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    margin-top: 6px;
+  }
+  body.admin .saves-grid .save-item .save-actions button {
+    flex: 1;
+    padding: 6px 10px;
+    font-size: 13px;
+    border: 1px solid #e5e7eb;
+    background: #f9fafb;
+    color: #374151;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  body.admin .saves-grid .save-item .save-actions button:hover {
+    background: #e5e7eb;
+  }
+  body.admin .saves-grid .save-item .save-actions .save-delete {
+    border-color: #fee2e2;
+    color: #dc2626;
+  }
+  body.admin .saves-grid .save-item .save-actions .save-delete:hover {
+    background: #fee2e2;
+  }
+
   /* Variant 1 (based on var1.html) */
   .v1 .v1-scoreboard {
     display: flex;

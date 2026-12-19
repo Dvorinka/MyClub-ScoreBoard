@@ -465,22 +465,76 @@ function toColorInput(val){
 
 // --- Server persistence helpers (Admin only) ---
 async function refreshSavesList() {
-  const sel = document.getElementById('savesList');
-  if (!sel) return; // not on admin page
-  sel.innerHTML = '';
+  const container = document.getElementById('savesList');
+  if (!container) return; // not on admin page
+  container.innerHTML = '';
   try {
     const res = await fetch('/api/saves');
     if (!res.ok) throw new Error('bad');
     const arr = await res.json();
     for (const name of arr) {
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      sel.appendChild(opt);
+      const base = name.replace(/\.json$/, '');
+      const card = document.createElement('div');
+      card.className = 'save-item';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'save-name';
+      nameSpan.textContent = base;
+
+      const actions = document.createElement('div');
+      actions.className = 'save-actions';
+
+      const loadBtn = document.createElement('button');
+      loadBtn.textContent = 'Načíst';
+      loadBtn.addEventListener('click', () => loadFromServer(base));
+
+      const editBtn = document.createElement('button');
+      editBtn.textContent = 'Upravit';
+      editBtn.addEventListener('click', () => editSave(base));
+
+      const delBtn = document.createElement('button');
+      delBtn.textContent = 'Smazat';
+      delBtn.className = 'save-delete';
+      delBtn.addEventListener('click', () => deleteSave(base));
+
+      actions.appendChild(loadBtn);
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      card.appendChild(nameSpan);
+      card.appendChild(actions);
+      container.appendChild(card);
     }
   } catch (e) {
     // ignore
   }
+}
+
+async function deleteSave(filename) {
+  if (!confirm('Opravdu smazat uložený stav "' + filename + '"?')) return;
+  try {
+    const res = await fetch('/api/delete?filename=' + encodeURIComponent(filename), { method: 'DELETE' });
+    if (!res.ok) { alert('Smazání se nezdařilo'); return; }
+    refreshSavesList();
+  } catch (e) {
+    alert('Smazání se nezdařilo: ' + e);
+  }
+}
+
+async function editSave(filename) {
+  const newName = prompt('Nový název uloženého stavu:', filename);
+  if (!newName || newName === filename) return;
+  // Load the saved match into the form, save under the new name, then delete the old one
+  const res = await fetch('/api/load?filename=' + encodeURIComponent(filename + '.json'), { method: 'POST' });
+  if (!res.ok) { alert('Načtení se nepodařilo'); return; }
+  await loadState();
+  const saveRes = await fetch('/api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: newName })
+  });
+  if (!saveRes.ok) { alert('Uložení se nezdařilo'); return; }
+  await fetch('/api/delete?filename=' + encodeURIComponent(filename + '.json'), { method: 'DELETE' });
+  refreshSavesList();
 }
 
 async function saveToServer() {
@@ -494,11 +548,13 @@ async function saveToServer() {
   refreshSavesList();
 }
 
-async function loadFromServer() {
-  const sel = document.getElementById('savesList');
-  if (!sel || !sel.value) { alert('Vyberte soubor'); return; }
-  const name = sel.value;
-  const res = await fetch('/api/load?filename=' + encodeURIComponent(name), { method: 'POST' });
+async function loadFromServer(filename) {
+  if (!filename) {
+    const sel = document.getElementById('savesList');
+    if (!sel || !sel.value) { alert('Vyberte soubor'); return; }
+    filename = sel.value;
+  }
+  const res = await fetch('/api/load?filename=' + encodeURIComponent(filename + '.json'), { method: 'POST' });
   if (!res.ok) { alert('Načtení se nepodařilo'); return; }
   await loadState();
 }
@@ -544,6 +600,8 @@ window.importFromFile = importFromFile;
 window.exportToFile = exportToFile;
 window.saveToServer = saveToServer;
 window.loadFromServer = loadFromServer;
+window.deleteSave = deleteSave;
+window.editSave = editSave;
 window.addFoul = addFoul;
 window.removeFoul = removeFoul;
 window.setFouls = setFouls;

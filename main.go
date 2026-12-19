@@ -354,6 +354,33 @@ func loadSavedHandler(w http.ResponseWriter, r *http.Request) {
     w.WriteHeader(http.StatusOK)
 }
 
+// deleteSavedHandler deletes a saved file from /saved/<filename>
+func deleteSavedHandler(w http.ResponseWriter, r *http.Request) {
+    if r.Method != http.MethodDelete && r.Method != http.MethodPost {
+        http.Error(w, "Metoda povolena jen DELETE/POST", http.StatusMethodNotAllowed)
+        return
+    }
+    filename := sanitizeFilename(r.URL.Query().Get("filename"))
+    if filename == "" {
+        http.Error(w, "Chybí parametr filename", http.StatusBadRequest)
+        return
+    }
+    if !strings.HasSuffix(strings.ToLower(filename), ".json") {
+        filename += ".json"
+    }
+    path := "saved/" + filename
+    if err := os.Remove(path); err != nil {
+        if os.IsNotExist(err) {
+            http.Error(w, "Soubor nenalezen", http.StatusNotFound)
+        } else {
+            http.Error(w, "Smazání selhalo", http.StatusInternalServerError)
+        }
+        return
+    }
+    w.Header().Set("Content-Type", "application/json")
+    io.WriteString(w, `{"deleted":"` + filename + `"}`)
+}
+
 // swapSidesHandler toggles visual sides flipping only. It does NOT swap team data.
 func swapSidesHandler(w http.ResponseWriter, r *http.Request) {
     if proxyToSource(w, r) {
@@ -610,6 +637,7 @@ func main() {
 	http.HandleFunc("/api/save", saveHandler)
 	http.HandleFunc("/api/saves", listSavesHandler)
 	http.HandleFunc("/api/load", loadSavedHandler)
+	http.HandleFunc("/api/delete", deleteSavedHandler)
 	// New: swap sides and start second half
 	http.HandleFunc("/api/swapSides", swapSidesHandler)
 	http.HandleFunc("/api/timer/secondHalf", startSecondHalfHandler)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Admin Tabule</title>
-  <link rel="stylesheet" href="style.css?v=20261219">
+  <link rel="stylesheet" href="style.css?v=20261219b">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   
 </head>
@@ -153,14 +153,12 @@
       <label>Název souboru (bez .json)
         <input id="saveFilename" type="text" placeholder="např. zapas-1">
       </label>
-      <label>Dostupné uložené stavy
-        <select id="savesList"></select>
-      </label>
     </div>
     <div class="button-row">
       <button onclick="saveToServer()">Uložit na server</button>
-      <button onclick="loadFromServer()">Načíst ze serveru</button>
     </div>
+    <h3>Uložené stavy</h3>
+    <div id="savesList" class="saves-grid"></div>
 
     <hr style="margin: 20px 0; border: none; border-top: 1px solid #e5e7eb;">
 
@@ -226,7 +224,7 @@
       </div>
     </div>
   </div>
-  <script data-cfasync="false" defer src="script.js?v=20261219"></script>
+  <script data-cfasync="false" defer src="script.js?v=20261219b"></script>
   <script>
     // --- Sync mód UI ---
     let syncOn = false;
