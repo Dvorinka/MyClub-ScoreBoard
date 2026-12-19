@@ -356,6 +356,9 @@ func loadSavedHandler(w http.ResponseWriter, r *http.Request) {
 
 // swapSidesHandler toggles visual sides flipping only. It does NOT swap team data.
 func swapSidesHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
     stateMu.Lock()
     state.SidesFlipped = !state.SidesFlipped
     stateMu.Unlock()
@@ -365,6 +368,9 @@ func swapSidesHandler(w http.ResponseWriter, r *http.Request) {
 
 // startSecondHalfHandler starts the second half without flipping visual sides and continues timer from end of 1st half.
 func startSecondHalfHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
     stateMu.Lock()
     // Move to second half and continue from end of first half (no side switching)
     state.Half = 2
@@ -591,6 +597,7 @@ func main() {
 	http.HandleFunc("/api/stream", stream)
 	http.HandleFunc("/api/timer/start", startTimerHandler)
 	http.HandleFunc("/api/timer/pause", pauseTimerHandler)
+	http.HandleFunc("/api/timer/set", setTimerHandler)
 	http.HandleFunc("/api/timer/reset", resetTimerHandler)
 	http.HandleFunc("/api/import", importHandler)
 	http.HandleFunc("/api/export", exportHandler)
@@ -607,9 +614,12 @@ func main() {
     http.HandleFunc("/api/sponsors/delete", deleteSponsorHandler)
     http.HandleFunc("/api/qr", getQRHandler)
     http.HandleFunc("/api/qr/upload", uploadQRHandler)
+    http.HandleFunc("/api/sync", syncHandler)
 
 	fmt.Println("Server běží na http://localhost:5000")
+	loadSyncConfig()
 	go timerLoop()
+    go syncLoop()
 	log.Fatal(http.ListenAndServe(":5000", nil))
 }
 
@@ -632,6 +642,9 @@ func exportHandler(w http.ResponseWriter, r *http.Request) {
 
 // přijme update z admin panelu
 func updateState(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
     var newState Scoreboard
     err := json.NewDecoder(r.Body).Decode(&newState)
     if err != nil {
@@ -749,6 +762,9 @@ func timerLoop() {
     lastSecond := -1
     wasRunning := false
     for range ticker.C {
+        if syncIsOn() {
+            continue // při zapnutém syncu čas přebíráme ze zdroje
+        }
         stateMu.Lock()
         if state.Running {
             // přepočet uplynulého času od startu
@@ -802,6 +818,9 @@ func parseTimerToSeconds(timer string) int {
 }
 
 func startTimerHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
     stateMu.Lock()
     // pokud máme nějaký existující čas na state.Timer, vezmeme ho jako výchozí offset
     if state.Timer != "" {
@@ -818,6 +837,9 @@ func startTimerHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func pauseTimerHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
     stateMu.Lock()
     // fixujeme dosavadní elapsedSeconds
     if state.Running {
@@ -836,12 +858,43 @@ func pauseTimerHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func resetTimerHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
 	stateMu.Lock()
 	state.Running = false
 	elapsedSeconds = 0
 	startTime = time.Time{}
-	state.Timer = "00:00"
+    state.Timer = "00:00"
     state.Half = 1
+	stateMu.Unlock()
+	broadcast()
+	w.WriteHeader(http.StatusOK)
+}
+
+// setTimerHandler manually sets the timer to an arbitrary MM:SS (higher or lower).
+// When running, startTime is adjusted so the timer continues from the new value.
+func setTimerHandler(w http.ResponseWriter, r *http.Request) {
+    if proxyToSource(w, r) {
+        return
+    }
+    type req struct {
+        Timer string `json:"timer"`
+    }
+    var q req
+    if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+        http.Error(w, err.Error(), http.StatusBadRequest)
+        return
+    }
+    sec := parseTimerToSeconds(q.Timer)
+	stateMu.Lock()
+	elapsedSeconds = sec
+	state.Timer = fmt.Sprintf("%02d:%02d", elapsedSeconds/60, elapsedSeconds%60)
+	if state.Running {
+		startTime = time.Now().Add(-time.Duration(elapsedSeconds) * time.Second)
+	} else {
+		startTime = time.Time{}
+	}
 	stateMu.Unlock()
 	broadcast()
 	w.WriteHeader(http.StatusOK)
@@ -907,4 +960,223 @@ func importHandler(w http.ResponseWriter, r *http.Request) {
 
 	broadcast()
 	w.WriteHeader(http.StatusOK)
+}
+
+// --- Sync mód (zrcadlení stavu z jiného Scoreboard serveru) ---
+
+type SyncConfig struct {
+    Enabled    bool   `json:"enabled"`
+    Source     string `json:"source"`     // interní URL zdroje pro server->server (např. http://127.0.0.1:5555)
+    PublicBase string `json:"publicBase"` // veřejná URL zdroje pro přepis cest k logům
+}
+
+var (
+    syncMu        sync.RWMutex
+    syncCfg       = SyncConfig{Enabled: false, Source: "http://127.0.0.1:5555", PublicBase: "https://displej.bizoniuh.cz"}
+    syncConnected bool
+)
+
+const syncConfigPath = "saved/sync.json"
+
+func loadSyncConfig() {
+    data, err := os.ReadFile(syncConfigPath)
+    if err != nil {
+        return
+    }
+    var cfg SyncConfig
+    if json.Unmarshal(data, &cfg) == nil {
+        syncMu.Lock()
+        syncCfg = cfg
+        syncMu.Unlock()
+    }
+}
+
+// saveSyncConfigLocked uloží konfiguraci; voláno s drženým syncMu zámkem
+func saveSyncConfigLocked() {
+    data, _ := json.MarshalIndent(syncCfg, "", "  ")
+    _ = os.WriteFile(syncConfigPath, data, 0644)
+}
+
+func syncIsOn() bool {
+    syncMu.RLock()
+    defer syncMu.RUnlock()
+    return syncCfg.Enabled && strings.TrimSpace(syncCfg.Source) != ""
+}
+
+func getSyncStatus() (SyncConfig, bool) {
+    syncMu.RLock()
+    defer syncMu.RUnlock()
+    return syncCfg, syncConnected
+}
+
+func setSyncConnected(v bool) {
+    syncMu.Lock()
+    syncConnected = v
+    syncMu.Unlock()
+}
+
+// rewriteAssetURL přepíše relativní cesty assetů (/uploads/...) na veřejnou URL
+// zdroje, aby klienti (overlay) načetli loga z hlavního serveru
+func rewriteAssetURL(src, publicBase string) string {
+    if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "data:") {
+        return src
+    }
+    base := strings.TrimRight(publicBase, "/")
+    if base == "" {
+        return src
+    }
+    if !strings.HasPrefix(src, "/") {
+        src = "/" + src
+    }
+    return base + src
+}
+
+// syncLoop pravidelně tahá stav ze zdroje a aplikuje ho na lokální stav
+func syncLoop() {
+    ticker := time.NewTicker(400 * time.Millisecond)
+    defer ticker.Stop()
+    var lastJSON []byte
+    for range ticker.C {
+        if !syncIsOn() {
+            continue
+        }
+        cfg, _ := getSyncStatus()
+        resp, err := httpClient.Get(strings.TrimRight(cfg.Source, "/") + "/api/state")
+        if err != nil {
+            setSyncConnected(false)
+            continue
+        }
+        body, err := io.ReadAll(resp.Body)
+        resp.Body.Close()
+        if err != nil || resp.StatusCode != http.StatusOK {
+            setSyncConnected(false)
+            continue
+        }
+        var peer Scoreboard
+        if json.Unmarshal(body, &peer) != nil {
+            setSyncConnected(false)
+            continue
+        }
+        peer.HomeLogo = rewriteAssetURL(peer.HomeLogo, cfg.PublicBase)
+        peer.AwayLogo = rewriteAssetURL(peer.AwayLogo, cfg.PublicBase)
+        setSyncConnected(true)
+        if bytes.Equal(body, lastJSON) {
+            continue // bez změny
+        }
+        lastJSON = append(lastJSON[:0], body...)
+        stateMu.Lock()
+        state = peer
+        elapsedSeconds = parseTimerToSeconds(state.Timer)
+        if state.Running {
+            startTime = time.Now().Add(-time.Duration(elapsedSeconds) * time.Second)
+        }
+        stateMu.Unlock()
+        broadcast()
+    }
+}
+
+// proxyToSource přesměruje požadavek na zdrojový server, pokud je sync zapnutý.
+// Vrací true, pokud byl požadavek obsloužen (forwarded) – handler pak končí.
+func proxyToSource(w http.ResponseWriter, r *http.Request) bool {
+    syncMu.RLock()
+    cfg := syncCfg
+    on := cfg.Enabled && strings.TrimSpace(cfg.Source) != ""
+    syncMu.RUnlock()
+    if !on {
+        return false
+    }
+    target := strings.TrimRight(cfg.Source, "/") + r.URL.Path
+    if r.URL.RawQuery != "" {
+        target += "?" + r.URL.RawQuery
+    }
+    req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
+    if err != nil {
+        http.Error(w, "Sync proxy: "+err.Error(), http.StatusBadGateway)
+        return true
+    }
+    req.Header = r.Header.Clone()
+    resp, err := httpClient.Do(req)
+    if err != nil {
+        http.Error(w, "Sync zdroj nedostupný: "+err.Error(), http.StatusBadGateway)
+        return true
+    }
+    defer resp.Body.Close()
+    for k, vs := range resp.Header {
+        for _, v := range vs {
+            w.Header().Add(k, v)
+        }
+    }
+    w.WriteHeader(resp.StatusCode)
+    io.Copy(w, resp.Body)
+    return true
+}
+
+func syncHandler(w http.ResponseWriter, r *http.Request) {
+    if r.Method == http.MethodPost {
+        setSyncState(w, r)
+        return
+    }
+    w.Header().Set("Content-Type", "application/json")
+    cfg, connected := getSyncStatus()
+    json.NewEncoder(w).Encode(map[string]interface{}{
+        "enabled":    cfg.Enabled,
+        "source":     cfg.Source,
+        "publicBase": cfg.PublicBase,
+        "connected":  connected,
+    })
+}
+
+func setSyncState(w http.ResponseWriter, r *http.Request) {
+    var req SyncConfig
+    if json.NewDecoder(r.Body).Decode(&req) != nil {
+        http.Error(w, "Bad JSON", http.StatusBadRequest)
+        return
+    }
+    req.Source = strings.TrimSpace(req.Source)
+    req.PublicBase = strings.TrimSpace(req.PublicBase)
+    if req.Enabled {
+        if req.Source == "" {
+            http.Error(w, "Chybí URL zdroje", http.StatusBadRequest)
+            return
+        }
+        base := strings.TrimRight(req.Source, "/")
+        // ověř dostupnost zdroje
+        resp, err := httpClient.Get(base + "/api/state")
+        if err != nil {
+            http.Error(w, "Zdroj nedostupný: "+err.Error(), http.StatusBadGateway)
+            return
+        }
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusOK {
+            http.Error(w, "Zdroj vrátil "+resp.Status, http.StatusBadGateway)
+            return
+        }
+        // ochrana proti zacyklení – zdroj nesmí mít taky zapnutý sync
+        if resp2, err := httpClient.Get(base + "/api/sync"); err == nil {
+            var peerCfg struct {
+                Enabled bool `json:"enabled"`
+            }
+            json.NewDecoder(resp2.Body).Decode(&peerCfg)
+            resp2.Body.Close()
+            if peerCfg.Enabled {
+                http.Error(w, "Zdroj má zapnutý sync – zapněte sync jen na jedné straně", http.StatusConflict)
+                return
+            }
+        }
+        if req.PublicBase == "" {
+            req.PublicBase = req.Source
+        }
+    }
+    syncMu.Lock()
+    syncCfg.Enabled = req.Enabled
+    if req.Source != "" {
+        syncCfg.Source = req.Source
+    }
+    if req.PublicBase != "" {
+        syncCfg.PublicBase = req.PublicBase
+    }
+    saveSyncConfigLocked()
+    syncMu.Unlock()
+    w.Header().Set("Content-Type", "application/json")
+    json.NewEncoder(w).Encode(map[string]bool{"enabled": req.Enabled})
 }

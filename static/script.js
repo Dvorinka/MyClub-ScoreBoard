@@ -57,6 +57,7 @@ async function loadState() {
   }
   // If logos exist but colors are missing, try to derive
   tryAutoColorsFromLogos();
+  updateTimerButton();
 }
 
 function updateInputs() {
@@ -225,25 +226,94 @@ function setFouls(team, count) {
   saveState();
 }
 
-async function startTimer() {
-  await fetch('/api/timer/start', { method: 'POST' });
-}
-
-async function pauseTimer() {
-  await fetch('/api/timer/pause', { method: 'POST' });
-}
-
-function toggleTimer() {
-  if (state.Running) {
-    pauseTimer();
+async function toggleTimer() {
+  if (state.running) {
+    await pauseTimer();
   } else {
-    startTimer();
+    await startTimer();
+  }
+  await loadState();
+  updateTimerButton();
+}
+
+function updateTimerButton() {
+  const btn = document.getElementById('timer-toggle');
+  if (!btn) return;
+  if (state.running) {
+    btn.innerText = '⏸ Pauza';
+    btn.classList.add('pausing');
+  } else {
+    btn.innerText = '▶ Start';
+    btn.classList.remove('pausing');
   }
 }
 
+// Ruční zadání času (MM:SS), výše nebo níže než aktuální
+async function setManualTimer() {
+  const inp = document.getElementById('manual-time');
+  if (!inp || !inp.value.trim()) return;
+  const v = inp.value.trim();
+  const m = v.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) {
+    alert('Zadejte čas ve formátu MM:SS (např. 12:30).');
+    return;
+  }
+  const ss = Number(m[2]);
+  if (ss >= 60) {
+    alert('Sekundy musí být 00–59.');
+    return;
+  }
+  try {
+    const res = await fetch('/api/timer/set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timer: v })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    await loadState();
+    updateTimerButton();
+    inp.value = '';
+  } catch (e) {
+    alert('Nastavení času se nezdařilo: ' + e);
+  }
+}
+
+async function startTimer() {
+
 async function resetTimer() {
+  if (!(await confirmReset())) return;
   await fetch('/api/timer/reset', { method: 'POST' });
 }
+
+// --- Reset confirmation modal (Czech) ---
+function confirmReset() {
+  return new Promise(resolve => {
+    const modal = document.getElementById('reset-confirm-modal');
+    if (!modal) { resolve(true); return; }
+    modal.style.display = 'flex';
+    window.__resetResolve = resolve;
+  });
+}
+
+function doResetConfirm() {
+  closeResetConfirm();
+  const r = window.__resetResolve;
+  if (r) { window.__resetResolve = null; r(true); }
+}
+
+function cancelResetConfirm() {
+  closeResetConfirm();
+  const r = window.__resetResolve;
+  if (r) { window.__resetResolve = null; r(false); }
+}
+
+function closeResetConfirm() {
+  const modal = document.getElementById('reset-confirm-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+window.doResetConfirm = doResetConfirm;
+window.cancelResetConfirm = cancelResetConfirm;
 
 // Swap teams and scores (also names, logos, shorts, colors)
 async function swapSides() {
@@ -362,7 +432,6 @@ if (themeSelect) {
 }
 
 loadState();
-initKeyboardControls();
 
 // Import dat z JSON souboru
 async function importFromFile(file) {
@@ -433,52 +502,38 @@ refreshSavesList();
 
 // Ensure functions are available globally for inline onclick handlers
 // This helps in environments where script execution order or scoping is altered (e.g., Cloudflare optimizations)
-function initKeyboardControls() {
-  document.addEventListener('keydown', (e) => {
-    const tag = e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
-    if (e.target.closest && e.target.closest('input, select, textarea')) return;
-    const key = e.key.toLowerCase();
-    switch (key) {
-      case ' ':
-        e.preventDefault();
-        toggleTimer();
-        break;
-      case 'r':
-        e.preventDefault();
-        if (confirm('Opravdu resetovat skóre?')) {
-          resetScores();
-        }
-        break;
-      case 'h':
-        e.preventDefault();
-        addGoal('home');
-        break;
-      case 'g':
-        e.preventDefault();
-        removeGoal('home');
-        break;
-      case 'j':
-        e.preventDefault();
-        addGoal('away');
-        break;
-      case 'k':
-        e.preventDefault();
-        removeGoal('away');
-        break;
-    }
-  });
-}
-
 window.addGoal = addGoal;
 window.removeGoal = removeGoal;
 window.resetScores = resetScores;
 window.startTimer = startTimer;
 window.pauseTimer = pauseTimer;
-window.toggleTimer = toggleTimer;
 window.resetTimer = resetTimer;
+window.toggleTimer = toggleTimer;
+window.setManualTimer = setManualTimer;
+window.updateTimerButton = updateTimerButton;
 window.swapSides = swapSides;
 window.startSecondHalf = startSecondHalf;
+
+// --- Keyboard controls (always active, ignored while typing in inputs) ---
+function initKeyboardControls() {
+  document.addEventListener('keydown', (e) => {
+    const target = e.target;
+    const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable);
+    if (isInput) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); toggleTimer(); }
+    else if (k === 'r') { e.preventDefault(); resetTimer(); }
+    else if (k === 'h') { e.preventDefault(); addGoal('home'); }
+    else if (k === 'g') { e.preventDefault(); removeGoal('home'); }
+    else if (k === 'j') { e.preventDefault(); addGoal('away'); }
+    else if (k === 'k') { e.preventDefault(); removeGoal('away'); }
+    else if (k === 'u') { e.preventDefault(); addFoul('home'); }
+    else if (k === 'i') { e.preventDefault(); removeFoul('home'); }
+    else if (k === 'o') { e.preventDefault(); addFoul('away'); }
+    else if (k === 'p') { e.preventDefault(); removeFoul('away'); }
+  });
+}
+initKeyboardControls();
 window.importFromFile = importFromFile;
 window.exportToFile = exportToFile;
 window.saveToServer = saveToServer;
@@ -517,8 +572,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // not expected, but keep for completeness
   });
 
-  bindIfNoInline("button[onclick*=\"startTimer()\"]", () => startTimer());
-  bindIfNoInline("button[onclick*=\"pauseTimer()\"]", () => pauseTimer());
+  bindIfNoInline("button[onclick*=\"toggleTimer()\"]", () => toggleTimer());
+  bindIfNoInline("button[onclick*=\"setManualTimer()\"]", () => setManualTimer());
   bindIfNoInline("button[onclick*=\"resetTimer()\"]", () => resetTimer());
 
   bindIfNoInline("button[onclick*=\"swapSides()\"]", () => swapSides());
@@ -596,3 +651,34 @@ async function uploadQRFromInput() {
 // expose for inline handlers
 window.uploadSponsorsFromInput = uploadSponsorsFromInput;
 window.uploadQRFromInput = uploadQRFromInput;
+
+// --- Klávesové zkratky: zobrazit příslušnou klávesu pod tlačítkem ---
+(function decorateKeyHints() {
+  const hints = [
+    ["addGoal('home')", 'H'],
+    ["removeGoal('home')", 'G'],
+    ["addGoal('away')", 'J'],
+    ["removeGoal('away')", 'K'],
+    ["addFoul('home')", 'U'],
+    ["removeFoul('home')", 'I'],
+    ["addFoul('away')", 'O'],
+    ["removeFoul('away')", 'P'],
+    ['toggleTimer()', 'Space'],
+    ['startTimer()', 'Space'],
+    ['pauseTimer()', 'Space'],
+    ['resetTimer()', 'R'],
+  ];
+  function decorate() {
+    hints.forEach(([action, key]) => {
+      document.querySelectorAll(`button[onclick*="${action}"]`).forEach((btn) => {
+        if (btn.querySelector('.kbd-hint')) return;
+        const s = document.createElement('span');
+        s.className = 'kbd-hint';
+        s.textContent = key;
+        btn.appendChild(s);
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorate);
+  else decorate();
+})();

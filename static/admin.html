@@ -16,6 +16,20 @@
       </a>
     </div>
 
+    <h2>Sync mód</h2>
+    <div class="form-grid">
+      <label>Zdroj dat (interní URL)
+        <input type="text" id="sync-source" placeholder="http://127.0.0.1:5555">
+      </label>
+      <label>Veřejná URL zdroje (pro loga)
+        <input type="text" id="sync-public" placeholder="https://displej.bizoniuh.cz">
+      </label>
+    </div>
+    <div class="button-row">
+      <button id="sync-toggle" type="button" onclick="toggleSyncMode()">Zapnout sync</button>
+      <span id="sync-status" style="align-self:center;font-weight:bold"></span>
+    </div>
+
     <div class="form-grid">
       <label>Domácí tým
         <input id="homeName" type="text" placeholder="Název domácích">
@@ -40,15 +54,27 @@
       <button onclick="resetScores()">Reset Skóre</button>
     </div>
 
+    <div class="button-row">
+      <button onclick="addFoul('home')">+ Faul Domácí</button>
+      <button onclick="removeFoul('home')">− Faul Domácí</button>
+      <button onclick="addFoul('away')">+ Faul Hosté</button>
+      <button onclick="removeFoul('away')">− Faul Hosté</button>
+    </div>
+
     <div class="form-grid">
       <label>Délka poločasu (min)
         <input id="halfLength" type="number" value="45" min="1">
       </label>
     </div>
     
-    <div class="button-row">
-      <button onclick="toggleTimer()" id="timer-toggle">⏯ Start / Pauza</button>
+    <div class="button-row timer-controls">
+      <button id="timer-toggle" onclick="toggleTimer()" type="button">▶ Start</button>
       <button onclick="resetTimer()">⏹ Reset</button>
+      <div class="timer-manual">
+        <label for="manual-time" style="font-size:13px;">Čas (MM:SS)</label>
+        <input id="manual-time" type="text" placeholder="MM:SS" maxlength="5">
+        <button onclick="setManualTimer()">Nastavit čas</button>
+      </div>
     </div>
 
     <div class="button-row">
@@ -59,6 +85,22 @@
 
     <div class="button-row">
       <button onclick="startSecondHalf()">▶ Začít 2. poločas</button>
+    </div>
+
+    <div class="keyboard-legend">
+      <h3>Klávesové ovládání</h3>
+      <div class="key-row">
+        <div class="key">␣ Mezerník</div><div class="key-desc">Start / Pauza</div>
+        <div class="key">R</div><div class="key-desc">Reset času</div>
+        <div class="key">H</div><div class="key-desc">+ Gól Domácí</div>
+        <div class="key">G</div><div class="key-desc">− Gól Domácí</div>
+        <div class="key">J</div><div class="key-desc">+ Gól Hosté</div>
+        <div class="key">K</div><div class="key-desc">− Gól Hosté</div>
+        <div class="key">U</div><div class="key-desc">+ Faul Domácí</div>
+        <div class="key">I</div><div class="key-desc">− Faul Domácí</div>
+        <div class="key">O</div><div class="key-desc">+ Faul Hosté</div>
+        <div class="key">P</div><div class="key-desc">− Faul Hosté</div>
+      </div>
     </div>
 
     <hr style="margin: 20px 0; border: none; border-top: 1px solid #e5e7eb;">
@@ -173,6 +215,58 @@
     </div>
 
   </div>
+  <div id="reset-confirm-modal" class="modal" style="display:none;">
+    <div class="modal-backdrop" onclick="cancelResetConfirm()"></div>
+    <div class="modal-card">
+      <h3>Opravdu resetovat čas?</h3>
+      <p>Toto vynuluje čas na 00:00 a zastaví ho.</p>
+      <div class="modal-actions">
+        <button type="button" onclick="cancelResetConfirm()">Zrušit</button>
+        <button type="button" class="modal-confirm" onclick="doResetConfirm()">Potvrdit</button>
+      </div>
+    </div>
+  </div>
   <script data-cfasync="false" defer src="script.js"></script>
+  <script>
+    // --- Sync mód UI ---
+    let syncOn = false;
+    async function refreshSyncStatus() {
+      try {
+        const r = await fetch('/api/sync');
+        const d = await r.json();
+        syncOn = !!d.enabled;
+        const src = document.getElementById('sync-source');
+        const pub = document.getElementById('sync-public');
+        if (src && document.activeElement !== src) src.value = d.source || '';
+        if (pub && document.activeElement !== pub) pub.value = d.publicBase || '';
+        const btn = document.getElementById('sync-toggle');
+        const st = document.getElementById('sync-status');
+        if (btn) btn.innerText = syncOn ? 'Vypnout sync' : 'Zapnout sync';
+        if (st) {
+          st.innerText = syncOn ? (d.connected ? 'SYNC: připojeno' : 'SYNC: zdroj nedostupný') : '';
+          st.style.color = syncOn ? (d.connected ? '#16a34a' : '#dc2626') : '#64748b';
+        }
+      } catch {}
+    }
+    async function toggleSyncMode() {
+      const srcEl = document.getElementById('sync-source');
+      const pubEl = document.getElementById('sync-public');
+      try {
+        const r = await fetch('/api/sync', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            enabled: !syncOn,
+            source: srcEl ? srcEl.value.trim() : '',
+            publicBase: pubEl ? pubEl.value.trim() : '',
+          }),
+        });
+        if (!r.ok) { alert('Sync: ' + (await r.text())); return; }
+      } catch (e) { alert('Sync: ' + e); return; }
+      refreshSyncStatus();
+    }
+    refreshSyncStatus();
+    setInterval(refreshSyncStatus, 3000);
+  </script>
 </body>
 </html>

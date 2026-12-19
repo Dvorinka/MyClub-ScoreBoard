@@ -37,6 +37,7 @@
       <div class="score-box">
         <div class="live-score" id="quick-score">0 - 0</div>
         <div class="live-time" id="quick-timer">00:00</div>
+        <span id="quick-timer-status" class="timer-status"><span class="dot"></span> <span id="quick-timer-status-text">Pauza</span></span>
       </div>
       <div class="team-box">
         <div class="logo-wrap">
@@ -67,8 +68,13 @@
     </div>
 
     <div class="button-row timer-controls">
-      <button onclick="toggleTimer()" id="timer-toggle">⏯ Start / Pauza</button>
+      <button id="timer-toggle" onclick="toggleTimer()" type="button">▶ Start</button>
       <button onclick="resetTimer()">⏹ Reset</button>
+      <div class="timer-manual">
+        <label for="manual-time" style="font-size:13px;">Čas (MM:SS)</label>
+        <input id="manual-time" type="text" placeholder="MM:SS" maxlength="5">
+        <button onclick="setManualTimer()">Nastavit čas</button>
+      </div>
     </div>
 
     <div class="button-row">
@@ -81,12 +87,53 @@
       <button onclick="startSecondHalf()">▶ Začít 2. poločas</button>
     </div>
 
+    <div class="keyboard-legend">
+      <h3>Klávesové ovládání</h3>
+      <div class="key-row">
+        <div class="key">␣ Mezerník</div><div class="key-desc">Start / Pauza</div>
+        <div class="key">R</div><div class="key-desc">Reset času</div>
+        <div class="key">H</div><div class="key-desc">+ Gól Domácí</div>
+        <div class="key">G</div><div class="key-desc">− Gól Domácí</div>
+        <div class="key">J</div><div class="key-desc">+ Gól Hosté</div>
+        <div class="key">K</div><div class="key-desc">− Gól Hosté</div>
+        <div class="key">U</div><div class="key-desc">+ Faul Domácí</div>
+        <div class="key">I</div><div class="key-desc">− Faul Domácí</div>
+        <div class="key">O</div><div class="key-desc">+ Faul Hosté</div>
+        <div class="key">P</div><div class="key-desc">− Faul Hosté</div>
+      </div>
+    </div>
+
+    <h2>Sync mód</h2>
+    <div class="form-grid">
+      <label>Zdroj dat (interní URL)
+        <input type="text" id="sync-source" placeholder="http://127.0.0.1:5555">
+      </label>
+      <label>Veřejná URL zdroje (pro loga)
+        <input type="text" id="sync-public" placeholder="https://displej.bizoniuh.cz">
+      </label>
+    </div>
+    <div class="button-row">
+      <button id="sync-toggle" type="button" onclick="toggleSyncMode()">Zapnout sync</button>
+      <span id="sync-status" style="align-self:center;font-weight:bold"></span>
+    </div>
+
     <hr style="margin: 20px 0; border: none; border-top: 1px solid #e5e7eb;">
 
     <!-- Živý náhled overlaye -->
     <h2>Náhled (živý)</h2>
     <div class="preview-box">
       <iframe id="previewOverlay" class="preview-frame" src="overlay.html" title="Náhled tabule" loading="eager"></iframe>
+    </div>
+  </div>
+  <div id="reset-confirm-modal" class="modal" style="display:none;">
+    <div class="modal-backdrop" onclick="cancelResetConfirm()"></div>
+    <div class="modal-card">
+      <h3>Opravdu resetovat čas?</h3>
+      <p>Toto vynuluje čas na 00:00 a zastaví ho.</p>
+      <div class="modal-actions">
+        <button type="button" onclick="cancelResetConfirm()">Zrušit</button>
+        <button type="button" class="modal-confirm" onclick="doResetConfirm()">Potvrdit</button>
+      </div>
     </div>
   </div>
 
@@ -117,8 +164,55 @@
         };
         paint('quick-home-fouls', Math.max(0, Math.min(5, Number(data.homeFouls||0))));
         paint('quick-away-fouls', Math.max(0, Math.min(5, Number(data.awayFouls||0))));
+        // Keep play/pause toggle in sync with live running state (incl. sync)
+        state.running = !!data.running;
+        updateTimerButton();
+        const st = document.getElementById('quick-timer-status');
+        const stt = document.getElementById('quick-timer-status-text');
+        if (st) st.classList.toggle('running', !!data.running);
+        if (stt) stt.innerText = data.running ? 'Běží' : 'Pauza';
       } catch {}
     };
+
+    // --- Sync mód UI ---
+    let syncOn = false;
+    async function refreshSyncStatus() {
+      try {
+        const r = await fetch('/api/sync');
+        const d = await r.json();
+        syncOn = !!d.enabled;
+        const src = document.getElementById('sync-source');
+        const pub = document.getElementById('sync-public');
+        if (src && document.activeElement !== src) src.value = d.source || '';
+        if (pub && document.activeElement !== pub) pub.value = d.publicBase || '';
+        const btn = document.getElementById('sync-toggle');
+        const st = document.getElementById('sync-status');
+        if (btn) btn.innerText = syncOn ? 'Vypnout sync' : 'Zapnout sync';
+        if (st) {
+          st.innerText = syncOn ? (d.connected ? 'SYNC: připojeno' : 'SYNC: zdroj nedostupný') : '';
+          st.style.color = syncOn ? (d.connected ? '#16a34a' : '#dc2626') : '#64748b';
+        }
+      } catch {}
+    }
+    async function toggleSyncMode() {
+      const srcEl = document.getElementById('sync-source');
+      const pubEl = document.getElementById('sync-public');
+      try {
+        const r = await fetch('/api/sync', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            enabled: !syncOn,
+            source: srcEl ? srcEl.value.trim() : '',
+            publicBase: pubEl ? pubEl.value.trim() : '',
+          }),
+        });
+        if (!r.ok) { alert('Sync: ' + (await r.text())); return; }
+      } catch (e) { alert('Sync: ' + e); return; }
+      refreshSyncStatus();
+    }
+    refreshSyncStatus();
+    setInterval(refreshSyncStatus, 3000);
   </script>
 </body>
 </html>
