@@ -577,7 +577,12 @@ func main() {
     _ = os.MkdirAll("saved", 0755)
     // ensure uploads directories exist
     _ = os.MkdirAll("uploads/sponsors", 0755)
-	http.Handle("/", http.FileServer(http.Dir("static")))
+	staticFS := http.FileServer(http.Dir("static"))
+	// no-cache: Cloudflare and browsers revalidate (cheap 304), so deploys show up immediately
+	http.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		staticFS.ServeHTTP(w, r)
+	}))
     // Serve uploads (sponsors logos and QR)
     http.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 	// Serve control UI from /ovladani/
