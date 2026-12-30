@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tabule</title>
-  <link rel="stylesheet" href="style.css?v=20261219j">
+  <link rel="stylesheet" href="style.css?v=20261219k">
 </head>
 <body class="overlay">
   <div class="pill-wrapper" id="pill-wrapper">
@@ -88,14 +88,6 @@
     </div>
   </div>
 
-  <!-- TEXT ONLY (no logo) -->
-  <div id="layout-text" class="text-only hidden">
-    <div class="text-only-body">
-      <div class="text-only-home" id="text-homeName">Domácí</div>
-      <div class="text-only-away" id="text-awayName">Hosté</div>
-    </div>
-  </div>
-
   <script>
     const paintFouls = (elId, count) => {
       const dots = document.querySelectorAll(`#${elId} .foul-dot`);
@@ -110,12 +102,44 @@
       document.getElementById('layout-var2').classList.add('hidden');
       document.getElementById('layout-var3').classList.add('hidden');
       document.getElementById('layout-var4').classList.add('hidden');
-      document.getElementById('layout-text').classList.add('hidden');
     };
+
+    let currentData = null;
+    // Text theme keeps the pill layout, hides logos and shows team names.
+    // Use the full name only when it fits on screen; otherwise keep the 3-letter short.
+    const fitPillTeamText = () => {
+      if (!currentData) return;
+      const pill = document.getElementById('layout-pill');
+      const homeEl = document.getElementById('pill-homeShort');
+      const awayEl = document.getElementById('pill-awayShort');
+      if (!pill || !homeEl || !awayEl) return;
+      const isText = (currentData.theme || 'pill') === 'text';
+      pill.classList.toggle('text-theme', isText);
+      const shortHome = currentData.homeShort || (currentData.homeName ? currentData.homeName.slice(0,3).toUpperCase() : 'DOM');
+      const shortAway = currentData.awayShort || (currentData.awayName ? currentData.awayName.slice(0,3).toUpperCase() : 'HOS');
+      if (!isText) {
+        homeEl.innerText = shortHome;
+        awayEl.innerText = shortAway;
+        return;
+      }
+      const fullHome = currentData.homeName || 'Domácí';
+      const fullAway = currentData.awayName || 'Hosté';
+      const fits = () => pill.getBoundingClientRect().width <= window.innerWidth - 16;
+      const set = (home, away) => { homeEl.innerText = home; awayEl.innerText = away; };
+      set(fullHome, fullAway);
+      if (fits()) return;
+      set(fullHome, shortAway);
+      if (fits()) return;
+      set(shortHome, fullAway);
+      if (fits()) return;
+      set(shortHome, shortAway);
+    };
+    window.addEventListener('resize', fitPillTeamText);
 
     const evtSource = new EventSource("/api/stream");
     evtSource.onmessage = function(event) {
       const data = JSON.parse(event.data);
+      currentData = data;
 
       // base colors from backend
       // We'll remap them to left/right below for visual flip
@@ -204,12 +228,6 @@
       if (v4hl && leftLogo) v4hl.src = leftLogo; else if (v4hl) v4hl.removeAttribute('src');
       if (v4al && rightLogo) v4al.src = rightLogo; else if (v4al) v4al.removeAttribute('src');
 
-      // update text-only layout
-      const textHome = document.getElementById('text-homeName');
-      const textAway = document.getElementById('text-awayName');
-      if (textHome) textHome.innerText = (data.homeName || 'Domácí');
-      if (textAway) textAway.innerText = (data.awayName || 'Hosté');
-
       // toggle layouts
       hideAll();
       switch ((data.theme || 'pill')) {
@@ -226,14 +244,13 @@
           document.getElementById('layout-var4').classList.remove('hidden');
           break;
         case 'text':
-          document.getElementById('layout-text').classList.remove('hidden');
-          break;
         case 'pill':
         default:
           document.getElementById('pill-wrapper').classList.remove('hidden');
           document.getElementById('layout-pill').classList.remove('hidden');
           break;
       }
+      fitPillTeamText();
 
       // fouls paint
       paintFouls('fouls-home', Math.max(0, Math.min(5, homeFouls)));
