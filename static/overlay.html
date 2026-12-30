@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tabule</title>
-  <link rel="stylesheet" href="style.css?v=20261219k">
+  <link rel="stylesheet" href="style.css?v=20261219l">
 </head>
 <body class="overlay">
   <div class="pill-wrapper" id="pill-wrapper">
@@ -117,20 +117,18 @@
       pill.classList.toggle('text-theme', isText);
       const shortHome = currentData.homeShort || (currentData.homeName ? currentData.homeName.slice(0,3).toUpperCase() : 'DOM');
       const shortAway = currentData.awayShort || (currentData.awayName ? currentData.awayName.slice(0,3).toUpperCase() : 'HOS');
-      if (!isText) {
-        homeEl.innerText = shortHome;
-        awayEl.innerText = shortAway;
-        return;
-      }
       const fullHome = currentData.homeName || 'Domácí';
       const fullAway = currentData.awayName || 'Hosté';
+      // Text theme, or a side without a logo, prefers the full team name.
+      const preferHome = (isText || !currentData.homeLogo) ? fullHome : shortHome;
+      const preferAway = (isText || !currentData.awayLogo) ? fullAway : shortAway;
       const fits = () => pill.getBoundingClientRect().width <= window.innerWidth - 16;
       const set = (home, away) => { homeEl.innerText = home; awayEl.innerText = away; };
-      set(fullHome, fullAway);
+      set(preferHome, preferAway);
       if (fits()) return;
-      set(fullHome, shortAway);
+      set(preferHome, shortAway);
       if (fits()) return;
-      set(shortHome, fullAway);
+      set(shortHome, preferAway);
       if (fits()) return;
       set(shortHome, shortAway);
     };
@@ -188,8 +186,14 @@
       document.getElementById('pill-timer').innerText = timer;
       const hl = document.getElementById('pill-homeLogo');
       const al = document.getElementById('pill-awayLogo');
-      if (hl && leftLogo) hl.src = leftLogo; else if (hl) hl.removeAttribute('src');
-      if (al && rightLogo) al.src = rightLogo; else if (al) al.removeAttribute('src');
+      if (hl) {
+        if (leftLogo) { hl.src = leftLogo; hl.style.display = ''; }
+        else { hl.removeAttribute('src'); hl.style.display = 'none'; }
+      }
+      if (al) {
+        if (rightLogo) { al.src = rightLogo; al.style.display = ''; }
+        else { al.removeAttribute('src'); al.style.display = 'none'; }
+      }
 
       // update var1
       document.getElementById('v1-home').innerText = leftShort;
@@ -244,6 +248,7 @@
           document.getElementById('layout-var4').classList.remove('hidden');
           break;
         case 'text':
+        case 'split':
         case 'pill':
         default:
           document.getElementById('pill-wrapper').classList.remove('hidden');
