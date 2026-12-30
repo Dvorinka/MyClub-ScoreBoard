@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tabule</title>
-  <link rel="stylesheet" href="style.css?v=20261219i">
+  <link rel="stylesheet" href="style.css?v=20261219j">
 </head>
 <body class="overlay">
   <div class="pill-wrapper" id="pill-wrapper">
@@ -88,6 +88,14 @@
     </div>
   </div>
 
+  <!-- TEXT ONLY (no logo) -->
+  <div id="layout-text" class="text-only hidden">
+    <div class="text-only-body">
+      <div class="text-only-home" id="text-homeName">Domácí</div>
+      <div class="text-only-away" id="text-awayName">Hosté</div>
+    </div>
+  </div>
+
   <script>
     const paintFouls = (elId, count) => {
       const dots = document.querySelectorAll(`#${elId} .foul-dot`);
@@ -102,6 +110,7 @@
       document.getElementById('layout-var2').classList.add('hidden');
       document.getElementById('layout-var3').classList.add('hidden');
       document.getElementById('layout-var4').classList.add('hidden');
+      document.getElementById('layout-text').classList.add('hidden');
     };
 
     const evtSource = new EventSource("/api/stream");
@@ -195,6 +204,12 @@
       if (v4hl && leftLogo) v4hl.src = leftLogo; else if (v4hl) v4hl.removeAttribute('src');
       if (v4al && rightLogo) v4al.src = rightLogo; else if (v4al) v4al.removeAttribute('src');
 
+      // update text-only layout
+      const textHome = document.getElementById('text-homeName');
+      const textAway = document.getElementById('text-awayName');
+      if (textHome) textHome.innerText = (data.homeName || 'Domácí');
+      if (textAway) textAway.innerText = (data.awayName || 'Hosté');
+
       // toggle layouts
       hideAll();
       switch ((data.theme || 'pill')) {
@@ -209,6 +224,9 @@
           break;
         case 'var4':
           document.getElementById('layout-var4').classList.remove('hidden');
+          break;
+        case 'text':
+          document.getElementById('layout-text').classList.remove('hidden');
           break;
         case 'pill':
         default:
